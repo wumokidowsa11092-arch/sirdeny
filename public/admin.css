@@ -82,3 +82,8 @@ button, textarea { font: inherit; }
   .conversation-meta strong { font-size: 11px; }
   .admin-status { padding-left: 10px; }
 }
+.login-shell { min-height: 100vh; display: grid; place-items: center; padding: 20px; }
+.login-card { width: min(360px, 100%); display: flex; flex-direction: column; gap: 14px; padding: 28px 24px; border: 1px solid var(--line); border-radius: 17px; background: var(--panel); }
+.login-card h1 { margin: 0; font-size: 25px; }
+.login-card input { padding: 12px 13px; border-radius: 12px; border: 1px solid rgba(157,190,210,.14); color: var(--text); background: rgba(4,11,18,.78); font: inherit; }
+.login-card button:disabled { opacity: .4; cursor: not-allowed; }

@@ -38,8 +38,9 @@
       headers: { "accept": "application/json" }
     }, options || {}));
 
-    if (response.status === 403) {
-      throw new Error("Access denied. Check the Cloudflare Access email policy and ADMIN_EMAIL secret.");
+    if (response.status === 401) {
+      window.location.replace("/admin");
+      throw new Error("Session expired. Please sign in again.");
     }
 
     const data = await response.json();
@@ -249,6 +250,15 @@
       await loadThreads();
       await loadMessages();
       setStatus("Inbox refreshed.");
+    } catch (error) {
+      setStatus(error.message, true);
+    }
+  });
+
+  document.getElementById("logout-button").addEventListener("click", async () => {
+    try {
+      await api("/admin-api/logout", { method: "POST" });
+      window.location.replace("/admin");
     } catch (error) {
       setStatus(error.message, true);
     }

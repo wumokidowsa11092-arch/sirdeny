@@ -1,14 +1,10 @@
 // @ts-nocheck
-import { createRemoteJWKSet, jwtVerify } from "jose";
-
 type Env = {
   ASSETS: { fetch(request: Request): Promise<Response> };
   DB: D1Database;
   TURNSTILE_SITE_KEY: string;
   TURNSTILE_SECRET: string;
-  ADMIN_EMAIL: string;
-  ACCESS_TEAM_DOMAIN: string;
-  ACCESS_AUD: string;
+  ADMIN_PASSWORD: string;
 };
 
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
@@ -66,44 +62,114 @@ function sameOrigin(request: Request): boolean {
   }
 }
 
-// Cloudflare Static Assets can sit behind an internal router that does not
-// forward ctx.access. Verify the signed Access assertion at the Worker instead.
-const accessJwksCache = new Map<string, ReturnType<typeof createRemoteJWKSet>>();
+// Admin login: one password stored as a Worker secret, and a signed session cookie.
+// Changing ADMIN_PASSWORD signs out every existing session.
+const SESSION_COOKIE = "__Host-admin";
+const SESSION_SECONDS = 7 * 24 * 60 * 60;
+const MIN_PASSWORD_LENGTH = 12;
+const LOGIN_WINDOW_MS = 15 * 60 * 1000;
+const LOGIN_MAX_ATTEMPTS = 5;
+
+async function hmac(key: string, data: string): Promise<string> {
+  const encoder = new TextEncoder();
+  const cryptoKey = await crypto.subtle.importKey(
+    "raw", encoder.encode(key), { name: "HMAC", hash: "SHA-256" }, false, ["sign"]
+  );
+  const signature = await crypto.subtle.sign("HMAC", cryptoKey, encoder.encode(data));
+  return Array.from(new Uint8Array(signature), (byte) => byte.toString(16).padStart(2, "0")).join("");
+}
+
+// Compare without leaking how many leading characters matched.
+function safeEqual(a: string, b: string): boolean {
+  let diff = a.length ^ b.length;
+  for (let i = 0; i < a.length; i += 1) diff |= a.charCodeAt(i) ^ b.charCodeAt(i % b.length || 0);
+  return diff === 0;
+}
+
+function adminPassword(env: Env): string {
+  const password = String(env.ADMIN_PASSWORD || "");
+  return password.length >= MIN_PASSWORD_LENGTH ? password : "";
+}
 
 async function isAdmin(request: Request, env: Env): Promise<boolean> {
-  const allowedEmail = String(env.ADMIN_EMAIL || "").trim().toLowerCase();
-  const teamDomain = String(env.ACCESS_TEAM_DOMAIN || "").trim().replace(/\/+$/, "");
-  const audience = String(env.ACCESS_AUD || "").trim();
-  const assertion = request.headers.get("cf-access-jwt-assertion");
+  const password = adminPassword(env);
+  if (!password) return false;
 
-  if (!allowedEmail || !teamDomain || !audience || !assertion) return false;
+  const cookie = (request.headers.get("cookie") || "")
+    .split(";")
+    .map((part) => part.trim())
+    .find((part) => part.startsWith(`${SESSION_COOKIE}=`));
+  if (!cookie) return false;
 
-  try {
-    const issuer = teamDomain.startsWith("https://") ? teamDomain : `https://${teamDomain}`;
-    const keyUrl = new URL(`${issuer}/cdn-cgi/access/certs`);
-    let jwks = accessJwksCache.get(issuer);
-    if (!jwks) {
-      jwks = createRemoteJWKSet(keyUrl);
-      accessJwksCache.set(issuer, jwks);
-    }
+  const [expires, signature] = cookie.slice(SESSION_COOKIE.length + 1).split(".");
+  if (!signature || !(Number(expires) > Date.now())) return false;
 
-    const { payload } = await jwtVerify(assertion, jwks, {
-      issuer,
-      audience,
-      algorithms: ["RS256"]
-    });
+  return safeEqual(signature, await hmac(password, `session:${expires}`));
+}
 
-    return typeof payload.email === "string" &&
-      payload.email.trim().toLowerCase() === allowedEmail;
-  } catch {
-    return false;
+function sessionCookie(value: string, maxAge: number): string {
+  return `${SESSION_COOKIE}=${value}; Path=/; Max-Age=${maxAge}; HttpOnly; Secure; SameSite=Strict`;
+}
+
+async function login(request: Request, env: Env): Promise<Response> {
+  if (!sameOrigin(request)) return json({ ok: false, error: "Invalid request origin." }, 403);
+
+  const password = adminPassword(env);
+  if (!password) {
+    return json({ ok: false, error: `Set the ADMIN_PASSWORD secret (at least ${MIN_PASSWORD_LENGTH} characters).` }, 503);
   }
+
+  const body = await readJson(request);
+  if (!body || typeof body.password !== "string") {
+    return json({ ok: false, error: "Invalid request body." }, 400);
+  }
+
+  if (!(await verifyTurnstile(request, body.turnstileToken, env, "admin_login"))) {
+    return json({ ok: false, error: "Verification failed. Please try again." }, 403);
+  }
+
+  const now = Date.now();
+  const ip = await hmac(password, `ip:${request.headers.get("cf-connecting-ip") || "unknown"}`);
+
+  // Count the attempt before checking it, so parallel guesses cannot skip the limit.
+  await env.DB.prepare("DELETE FROM login_attempts WHERE created_at <= ?")
+    .bind(now - LOGIN_WINDOW_MS).run();
+  await env.DB.prepare("INSERT INTO login_attempts (ip, created_at) VALUES (?, ?)")
+    .bind(ip, now).run();
+  const attempts = await env.DB.prepare("SELECT COUNT(*) AS total FROM login_attempts WHERE ip = ?")
+    .bind(ip).first();
+
+  if (Number(attempts?.total || 0) > LOGIN_MAX_ATTEMPTS) {
+    return json({ ok: false, error: "Too many attempts. Try again in 15 minutes." }, 429);
+  }
+
+  if (!safeEqual(await hmac(password, body.password), await hmac(password, password))) {
+    return json({ ok: false, error: "Wrong password." }, 401);
+  }
+
+  await env.DB.prepare("DELETE FROM login_attempts WHERE ip = ?").bind(ip).run();
+
+  const expires = now + SESSION_SECONDS * 1000;
+  const response = json({ ok: true });
+  response.headers.set(
+    "set-cookie",
+    sessionCookie(`${expires}.${await hmac(password, `session:${expires}`)}`, SESSION_SECONDS)
+  );
+  return response;
+}
+
+function logout(request: Request): Response {
+  if (!sameOrigin(request)) return json({ ok: false, error: "Invalid request origin." }, 403);
+  const response = json({ ok: true });
+  response.headers.set("set-cookie", sessionCookie("", 0));
+  return response;
 }
 
 async function verifyTurnstile(
   request: Request,
   token: unknown,
-  env: Env
+  env: Env,
+  action: string
 ): Promise<boolean> {
   if (
     typeof token !== "string" ||
@@ -135,7 +201,7 @@ async function verifyTurnstile(
 
     return (
       result?.success === true &&
-      result?.action === "send_message" &&
+      result?.action === action &&
       result?.hostname === expectedHostname
     );
   } catch {
@@ -176,7 +242,7 @@ async function sendVisitorMessage(
     return json({ ok: false, error: "Write a message of up to 1000 characters." }, 400);
   }
 
-  const verified = await verifyTurnstile(request, body.turnstileToken, env);
+  const verified = await verifyTurnstile(request, body.turnstileToken, env, "send_message");
   if (!verified) {
     return json({ ok: false, error: "Verification failed. Please try again." }, 403);
   }
@@ -322,35 +388,31 @@ export default {
         return await sendVisitorMessage(request, env);
       }
 
-      // Cloudflare Access must protect /admin* at the edge. ctx.access is checked again here,
-      // and the email must match the configured ADMIN_EMAIL secret.
-      if (path.startsWith("/admin")) {
+      if (path === "/admin-api/login" && request.method === "POST") {
+        return await login(request, env);
+      }
+
+      if (path === "/admin-api/logout" && request.method === "POST") {
+        return logout(request);
+      }
+
+      if (path.startsWith("/admin-api/")) {
         if (!(await isAdmin(request, env))) {
-          return new Response("Private admin area. Sign in with the authorized email.", {
-            status: 403,
-            headers: {
-              "content-type": "text/plain; charset=utf-8",
-              "cache-control": "no-store",
-              "x-content-type-options": "nosniff",
-              "x-frame-options": "DENY"
-            }
-          });
+          return json({ ok: false, error: "Please sign in again." }, 401);
         }
+        return await handleAdminApi(request, env, path);
+      }
 
-        if (path === "/admin" || path === "/admin/") {
-          // Ask for "/admin": requesting "/admin.html" makes Static Assets redirect
-          // back to "/admin", which loops forever.
-          const page = await env.ASSETS.fetch(new Request(new URL("/admin", request.url), request));
-          const headers = new Headers(page.headers);
-          headers.set("cache-control", "no-store");
-          headers.set("x-content-type-options", "nosniff");
-          headers.set("x-frame-options", "DENY");
-          return new Response(page.body, { status: page.status, headers });
-        }
-
-        if (path.startsWith("/admin-api/")) {
-          return await handleAdminApi(request, env, path);
-        }
+      if (path === "/admin" || path === "/admin/" || path === "/admin.html") {
+        // Ask for extensionless paths: "*.html" makes Static Assets redirect,
+        // which would loop for "/admin".
+        const name = (await isAdmin(request, env)) ? "/admin" : "/login";
+        const page = await env.ASSETS.fetch(new Request(new URL(name, request.url), request));
+        const headers = new Headers(page.headers);
+        headers.set("cache-control", "no-store");
+        headers.set("x-content-type-options", "nosniff");
+        headers.set("x-frame-options", "DENY");
+        return new Response(page.body, { status: page.status, headers });
       }
 
       return env.ASSETS.fetch(request);
