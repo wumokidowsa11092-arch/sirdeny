@@ -17,7 +17,8 @@
     activeThread: "",
     messages: [],
     sending: false,
-    loading: false
+    loadingThread: "",
+    rendered: ""
   };
 
   function formatTime(value) {
@@ -153,19 +154,33 @@
   }
 
   async function loadMessages() {
-    if (!state.activeThread || state.loading) return;
-    state.loading = true;
+    const threadId = state.activeThread;
+    if (!threadId || state.loadingThread === threadId) return;
+    state.loadingThread = threadId;
 
     try {
-      const data = await api("/admin-api/messages?thread=" + encodeURIComponent(state.activeThread));
+      const data = await api("/admin-api/messages?thread=" + encodeURIComponent(threadId));
+      // The owner may have switched chats while this request was in flight.
+      if (state.activeThread !== threadId) return;
       state.messages = Array.isArray(data.messages) ? data.messages : [];
+      const signature = threadId + JSON.stringify(state.messages);
+      if (signature === state.rendered) return;
+      state.rendered = signature;
       renderMessages(state.messages);
     } finally {
-      state.loading = false;
+      if (state.loadingThread === threadId) state.loadingThread = "";
     }
   }
 
   async function selectThread(threadId) {
+    if (state.activeThread !== threadId) {
+      // Never carry a draft or old messages over to a different visitor.
+      input.value = "";
+      input.style.height = "auto";
+      state.messages = [];
+      state.rendered = "";
+      history.replaceChildren();
+    }
     state.activeThread = threadId;
     const selected = state.threads.find((thread) => thread.id === threadId);
 
@@ -186,6 +201,7 @@
   async function sendReply(event) {
     event.preventDefault();
     const message = input.value.trim();
+    const threadId = state.activeThread;
 
     if (!state.activeThread || !message || state.sending) return;
 
@@ -197,10 +213,12 @@
       await api("/admin-api/messages", {
         method: "POST",
         headers: { "content-type": "application/json", "accept": "application/json" },
-        body: JSON.stringify({ threadId: state.activeThread, message })
+        body: JSON.stringify({ threadId, message })
       });
-      input.value = "";
-      input.style.height = "auto";
+      if (state.activeThread === threadId) {
+        input.value = "";
+        input.style.height = "auto";
+      }
       await loadMessages();
       await loadThreads();
       setStatus("Reply sent.");
@@ -241,6 +259,8 @@
       await loadThreads();
       setStatus("Connected. New messages refresh automatically.");
       window.setInterval(async () => {
+        // Polling marks messages as read, so pause while the tab is not visible.
+        if (document.hidden) return;
         try {
           await loadThreads();
           await loadMessages();

@@ -23,7 +23,7 @@
   function getThreadId() {
     try {
       const current = localStorage.getItem(STORAGE_KEY);
-      if (current && /^[0-9a-f-]{36}$/i.test(current)) return current;
+      if (current && /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(current)) return current;
       const created = crypto.randomUUID();
       localStorage.setItem(STORAGE_KEY, created);
       return created;
@@ -84,6 +84,9 @@
       if (!response.ok) return;
       const data = await response.json();
       if (!data.ok || !Array.isArray(data.messages)) return;
+
+      // Skip the re-render when nothing changed, so text selection survives polling.
+      if (JSON.stringify(data.messages) === JSON.stringify(state.messages)) return;
 
       const before = state.messages.length;
       state.messages = data.messages;
@@ -232,11 +235,13 @@
   function setupMusic() {
     if (!music || !musicButton) return;
 
-    music.addEventListener("error", () => {
-      musicButton.hidden = true;
-    });
+    // Show the button only when the optional music file actually exists.
+    fetch("/media/music.mp3", { method: "HEAD" })
+      .then((response) => {
+        musicButton.hidden = !response.ok;
+      })
+      .catch(() => {});
 
-    musicButton.hidden = false;
     musicButton.addEventListener("click", async () => {
       if (!musicEnabled) {
         try {

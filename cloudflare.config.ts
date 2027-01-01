@@ -3,7 +3,7 @@ import * as entrypoint from "./src/index.ts" with { type: "cf-worker" };
 
 export default defineConfig({
   worker: {
-    name: "doplk",
+    name: "sirdeny",
     entrypoint,
     compatibilityDate: "2026-12-31",
     workersDev: true,
@@ -19,7 +19,7 @@ export default defineConfig({
     },
     env: {
       ASSETS: bindings.assets(),
-      DB: bindings.d1({ name: "doplk-chat" }),
+      DB: bindings.d1({ id: "4019e6a3-c66c-49a2-9139-f741b520d188", name: "doplk-chat" }),
       TURNSTILE_SITE_KEY: bindings.secret(),
       TURNSTILE_SECRET: bindings.secret(),
       ADMIN_EMAIL: bindings.secret(),

@@ -1,5 +1,5 @@
 {
-  "name": "doplk",
+  "name": "sirdeny",
   "private": true,
   "version": "1.0.0",
   "type": "module",
@@ -10,9 +10,8 @@
     "dev": "cf dev",
     "build": "cf build",
     "deploy": "cf deploy",
-    "db:create": "cf d1 create --name doplk-chat",
-    "db:migrations:list": "cf d1 migrations list",
-    "db:migrations:apply": "cf d1 migrations apply"
+    "db:migrations:list": "cf d1 migrations list 4019e6a3-c66c-49a2-9139-f741b520d188 --dir ./migrations",
+    "db:migrations:apply": "cf d1 migrations apply 4019e6a3-c66c-49a2-9139-f741b520d188 --dir ./migrations"
   },
   "dependencies": {
     "jose": "^6.1.0"

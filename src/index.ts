@@ -198,13 +198,12 @@ async function sendVisitorMessage(
 
   const messageId = crypto.randomUUID();
 
-  await env.DB.prepare(
-    "INSERT INTO messages (id, thread_id, sender, body, created_at) VALUES (?, ?, 'visitor', ?, ?)"
-  ).bind(messageId, threadId, message, now).run();
-
-  await env.DB.prepare(
-    "UPDATE threads SET updated_at = ? WHERE id = ?"
-  ).bind(now, threadId).run();
+  await env.DB.batch([
+    env.DB.prepare(
+      "INSERT INTO messages (id, thread_id, sender, body, created_at) VALUES (?, ?, 'visitor', ?, ?)"
+    ).bind(messageId, threadId, message, now),
+    env.DB.prepare("UPDATE threads SET updated_at = ? WHERE id = ?").bind(now, threadId)
+  ]);
 
   return json({
     ok: true,
@@ -237,10 +236,10 @@ async function getAdminMessages(
   ).bind(now, threadId).run();
 
   const result = await env.DB.prepare(
-    "SELECT id, sender, body, created_at FROM messages WHERE thread_id = ? ORDER BY created_at ASC LIMIT 300"
+    "SELECT id, sender, body, created_at FROM messages WHERE thread_id = ? ORDER BY created_at DESC LIMIT 300"
   ).bind(threadId).all();
 
-  return json({ ok: true, messages: result.results || [] });
+  return json({ ok: true, messages: (result.results || []).reverse() });
 }
 
 async function sendOwnerReply(request: Request, env: Env): Promise<Response> {
@@ -265,13 +264,13 @@ async function sendOwnerReply(request: Request, env: Env): Promise<Response> {
   const now = Date.now();
   const messageId = crypto.randomUUID();
 
-  await env.DB.prepare(
-    "INSERT INTO messages (id, thread_id, sender, body, created_at) VALUES (?, ?, 'owner', ?, ?)"
-  ).bind(messageId, threadId, message, now).run();
-
-  await env.DB.prepare(
-    "UPDATE threads SET updated_at = ?, owner_last_read_at = ? WHERE id = ?"
-  ).bind(now, now, threadId).run();
+  await env.DB.batch([
+    env.DB.prepare(
+      "INSERT INTO messages (id, thread_id, sender, body, created_at) VALUES (?, ?, 'owner', ?, ?)"
+    ).bind(messageId, threadId, message, now),
+    env.DB.prepare("UPDATE threads SET updated_at = ?, owner_last_read_at = ? WHERE id = ?")
+      .bind(now, now, threadId)
+  ]);
 
   return json({
     ok: true,
@@ -316,11 +315,11 @@ export default {
       if (path === "/api/messages" && request.method === "GET") {
         const threadId = url.searchParams.get("thread");
         if (!validThreadId(threadId)) return json({ ok: false, error: "Invalid chat session." }, 400);
-        return getVisitorMessages(env, threadId);
+        return await getVisitorMessages(env, threadId);
       }
 
       if (path === "/api/messages" && request.method === "POST") {
-        return sendVisitorMessage(request, env);
+        return await sendVisitorMessage(request, env);
       }
 
       // Cloudflare Access must protect /admin* at the edge. ctx.access is checked again here,
@@ -339,11 +338,18 @@ export default {
         }
 
         if (path === "/admin" || path === "/admin/") {
-          return env.ASSETS.fetch(new Request(new URL("/admin.html", request.url), request));
+          // Ask for "/admin": requesting "/admin.html" makes Static Assets redirect
+          // back to "/admin", which loops forever.
+          const page = await env.ASSETS.fetch(new Request(new URL("/admin", request.url), request));
+          const headers = new Headers(page.headers);
+          headers.set("cache-control", "no-store");
+          headers.set("x-content-type-options", "nosniff");
+          headers.set("x-frame-options", "DENY");
+          return new Response(page.body, { status: page.status, headers });
         }
 
         if (path.startsWith("/admin-api/")) {
-          return handleAdminApi(request, env, path);
+          return await handleAdminApi(request, env, path);
         }
       }
 
