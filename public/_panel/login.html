@@ -1,0 +1,25 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#080d13">
+  <meta name="robots" content="noindex,nofollow">
+  <title>Doplk — Sign in</title>
+  <link rel="stylesheet" href="panel.css">
+  <script src="login.js" defer></script>
+</head>
+<body class="admin-page">
+  <main class="login-shell">
+    <form class="login-card" id="login-form">
+      <p class="eyebrow">PRIVATE INBOX</p>
+      <h1>Sign in</h1>
+      <label class="sr-only" for="password">Password</label>
+      <input id="password" type="password" autocomplete="current-password" placeholder="Password" required>
+      <div id="turnstile-box"></div>
+      <button id="login-button" class="quiet-button" type="submit" disabled>Sign in</button>
+      <p id="login-status" class="admin-status" aria-live="polite">Complete verification to sign in.</p>
+    </form>
+  </main>
+</body>
+</html>
