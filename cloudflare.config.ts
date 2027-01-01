@@ -7,6 +7,7 @@ export default defineConfig({
     entrypoint,
     compatibilityDate: "2026-12-31",
     workersDev: true,
+    previewUrls: false,
     assets: {
       notFoundHandling: "404-page",
       runWorkerFirst: true
