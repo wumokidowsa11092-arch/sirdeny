@@ -1,0 +1,77 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#080d13">
+  <meta name="description" content="A direct anonymous chat. No account required.">
+  <title>Doplk — Anonymous Chat</title>
+  <link rel="preconnect" href="https://challenges.cloudflare.com">
+  <link rel="stylesheet" href="/styles.css">
+  <script src="/app.js" defer></script>
+</head>
+<body class="public-page">
+  <div class="ambient">
+    <video id="ambient-video" class="ambient-video" autoplay muted loop playsinline>
+      <source src="/media/background.mp4" type="video/mp4">
+    </video>
+    <div class="ambient-shade"></div>
+  </div>
+
+  <header class="topbar">
+    <a class="brand" href="/" aria-label="Doplk home">
+      <span class="brand-mark">d.</span>
+      <span>DOPLK</span>
+    </a>
+    <div class="topbar-right">
+      <span class="privacy-label"><span class="status-dot"></span> PRIVATE LINE</span>
+      <button class="music-button" id="music-toggle" type="button" hidden>♫ <span>Enable music</span></button>
+    </div>
+  </header>
+
+  <main class="page-shell">
+    <section class="intro">
+      <p class="eyebrow">A DIRECT LINE</p>
+      <h1>Say something.<br><span>Stay anonymous.</span></h1>
+      <p class="intro-copy">No account. No profile. Just a private conversation between you and me.</p>
+    </section>
+
+    <section class="chat-card" aria-label="Anonymous conversation">
+      <div class="chat-head">
+        <div class="avatar">D</div>
+        <div class="chat-person">
+          <strong>Direct chat</strong>
+          <span><i class="status-dot"></i> Messages are delivered privately</span>
+        </div>
+        <div class="secure-mark" title="Anonymous session">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 10V7a5 5 0 0 1 10 0v3M6 10h12v10H6z"/></svg>
+        </div>
+      </div>
+
+      <div class="chat-history" id="chat-history" aria-live="polite">
+        <div class="system-note">Your anonymous chat starts here.</div>
+      </div>
+
+      <div class="chat-compose-wrap">
+        <form class="chat-compose" id="message-form">
+          <label class="sr-only" for="message-input">Your message</label>
+          <textarea id="message-input" name="message" rows="1" maxlength="1000" placeholder="Write a message..." required></textarea>
+          <button id="send-button" class="send-button" type="submit" disabled aria-label="Send message">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m4 4 16 8-16 8 3-8-3-8Zm3 8h13"/></svg>
+          </button>
+        </form>
+        <div class="compose-foot">
+          <div id="turnstile-box" class="turnstile-box"></div>
+          <span id="compose-status" class="compose-status">Complete verification to send.</span>
+        </div>
+      </div>
+    </section>
+
+    <p class="footnote"><span class="status-dot"></span> Your messages stay in this browser session. You can return on this device to continue.</p>
+  </main>
+
+  <audio id="ambient-music" loop preload="none">
+    <source src="/media/music.mp3" type="audio/mpeg">
+  </audio>
+</body>
+</html>

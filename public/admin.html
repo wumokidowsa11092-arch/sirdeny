@@ -1,0 +1,60 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#080d13">
+  <meta name="robots" content="noindex,nofollow">
+  <title>Doplk — Inbox</title>
+  <link rel="stylesheet" href="/admin.css">
+  <script src="/admin.js" defer></script>
+</head>
+<body class="admin-page">
+  <header class="admin-topbar">
+    <a class="brand" href="/" aria-label="Doplk home"><span class="brand-mark">d.</span><span>DOPLK</span></a>
+    <div class="admin-top-actions">
+      <span class="private-label"><span class="status-dot"></span> PRIVATE INBOX</span>
+      <button id="refresh-button" class="quiet-button" type="button">Refresh</button>
+    </div>
+  </header>
+
+  <main class="admin-shell">
+    <section class="inbox-panel">
+      <div class="inbox-heading">
+        <div>
+          <p class="eyebrow">MESSAGES</p>
+          <h1>Inbox</h1>
+        </div>
+        <span class="inbox-count" id="inbox-count">0</span>
+      </div>
+      <div class="thread-list" id="thread-list">
+        <div class="empty-inbox">No conversations yet.</div>
+      </div>
+    </section>
+
+    <section class="conversation-panel">
+      <header class="conversation-head">
+        <div class="conversation-avatar">D</div>
+        <div class="conversation-meta">
+          <strong id="conversation-title">Choose a conversation</strong>
+          <span id="conversation-subtitle">Anonymous messages appear here.</span>
+        </div>
+        <span class="connection-state"><i class="status-dot"></i> LIVE</span>
+      </header>
+
+      <div class="admin-history" id="admin-history" aria-live="polite">
+        <div class="empty-conversation">Select a chat from your inbox.</div>
+      </div>
+
+      <form class="admin-compose" id="reply-form">
+        <label class="sr-only" for="reply-input">Your reply</label>
+        <textarea id="reply-input" rows="1" maxlength="1000" placeholder="Write a reply..." disabled required></textarea>
+        <button id="reply-button" class="send-button" type="submit" disabled aria-label="Send reply">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m4 4 16 8-16 8 3-8-3-8Zm3 8h13"/></svg>
+        </button>
+      </form>
+      <p id="admin-status" class="admin-status">Only your authorized Cloudflare Access email can use this panel.</p>
+    </section>
+  </main>
+</body>
+</html>

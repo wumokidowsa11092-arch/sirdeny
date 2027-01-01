@@ -1,0 +1,26 @@
+{
+  "name": "doplk",
+  "private": true,
+  "version": "1.0.0",
+  "type": "module",
+  "engines": {
+    "node": ">=22.19.0"
+  },
+  "scripts": {
+    "dev": "cf dev",
+    "build": "cf build",
+    "deploy": "cf deploy",
+    "db:create": "cf d1 create --name doplk-chat",
+    "db:migrations:list": "cf d1 migrations list",
+    "db:migrations:apply": "cf d1 migrations apply"
+  },
+  "dependencies": {
+    "jose": "^6.1.0"
+  },
+  "devDependencies": {
+    "@cloudflare/vite-plugin": "^2.0.0",
+    "cf": "^1.4.0",
+    "typescript": "^5.9.3",
+    "vite": "^7.1.0"
+  }
+}
