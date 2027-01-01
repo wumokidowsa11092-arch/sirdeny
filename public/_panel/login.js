@@ -32,14 +32,14 @@
     status.textContent = "Signing in…";
 
     try {
-      const response = await fetch("/admin-api/login", {
+      const response = await fetch("api/login", {
         method: "POST",
         headers: { "content-type": "application/json" },
         body: JSON.stringify({ password: password.value, turnstileToken: token })
       });
       const data = await response.json();
       if (response.ok && data.ok) {
-        window.location.replace("/admin");
+        window.location.replace("./");
         return;
       }
       status.textContent = data.error || "Sign in failed.";

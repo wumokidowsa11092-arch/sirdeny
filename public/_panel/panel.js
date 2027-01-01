@@ -39,7 +39,7 @@
     }, options || {}));
 
     if (response.status === 401) {
-      window.location.replace("/admin");
+      window.location.replace("./");
       throw new Error("Session expired. Please sign in again.");
     }
 
@@ -135,7 +135,7 @@
   }
 
   async function loadThreads() {
-    const data = await api("/admin-api/threads");
+    const data = await api("api/threads");
     state.threads = Array.isArray(data.threads) ? data.threads : [];
     renderThreadList();
 
@@ -160,7 +160,7 @@
     state.loadingThread = threadId;
 
     try {
-      const data = await api("/admin-api/messages?thread=" + encodeURIComponent(threadId));
+      const data = await api("api/messages?thread=" + encodeURIComponent(threadId));
       // The owner may have switched chats while this request was in flight.
       if (state.activeThread !== threadId) return;
       state.messages = Array.isArray(data.messages) ? data.messages : [];
@@ -211,7 +211,7 @@
     setStatus("Sending reply…");
 
     try {
-      await api("/admin-api/messages", {
+      await api("api/messages", {
         method: "POST",
         headers: { "content-type": "application/json", "accept": "application/json" },
         body: JSON.stringify({ threadId, message })
@@ -257,8 +257,8 @@
 
   document.getElementById("logout-button").addEventListener("click", async () => {
     try {
-      await api("/admin-api/logout", { method: "POST" });
-      window.location.replace("/admin");
+      await api("api/logout", { method: "POST" });
+      window.location.replace("./");
     } catch (error) {
       setStatus(error.message, true);
     }

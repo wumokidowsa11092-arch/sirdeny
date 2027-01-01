@@ -5,6 +5,7 @@ type Env = {
   TURNSTILE_SITE_KEY: string;
   TURNSTILE_SECRET: string;
   ADMIN_PASSWORD: string;
+  ADMIN_PATH: string;
 };
 
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
@@ -351,21 +352,77 @@ async function handleAdminApi(
 ): Promise<Response> {
   const url = new URL(request.url);
 
-  if (request.method === "GET" && path === "/admin-api/threads") {
+  if (request.method === "GET" && path === "/api/threads") {
     return listAdminThreads(env);
   }
 
-  if (request.method === "GET" && path === "/admin-api/messages") {
+  if (request.method === "GET" && path === "/api/messages") {
     const threadId = url.searchParams.get("thread");
     if (!validThreadId(threadId)) return json({ ok: false, error: "Invalid chat session." }, 400);
     return getAdminMessages(env, threadId);
   }
 
-  if (request.method === "POST" && path === "/admin-api/messages") {
+  if (request.method === "POST" && path === "/api/messages") {
     return sendOwnerReply(request, env);
   }
 
   return json({ ok: false, error: "Not found." }, 404);
+}
+
+// Everything else in public/ is private: only these files are served to anyone.
+const PUBLIC_FILES = new Set(["/", "/app.js", "/styles.css", "/media/background.mp4", "/media/music.mp3"]);
+
+function notFound(): Response {
+  return new Response("Not found", {
+    status: 404,
+    headers: { "content-type": "text/plain; charset=utf-8", "x-content-type-options": "nosniff" }
+  });
+}
+
+// The admin address is a secret so it does not appear in the public repository.
+function adminBase(env: Env): string {
+  const name = String(env.ADMIN_PATH || "").trim().replace(/^\/+|\/+$/g, "");
+  return /^[A-Za-z0-9_-]{6,64}$/.test(name) ? `/${name}` : "";
+}
+
+async function panelFile(request: Request, env: Env, name: string): Promise<Response> {
+  const file = await env.ASSETS.fetch(new Request(new URL(`/_panel/${name}`, request.url), request));
+  const headers = new Headers(file.headers);
+  headers.set("cache-control", "no-store");
+  headers.set("referrer-policy", "no-referrer");
+  headers.set("x-content-type-options", "nosniff");
+  headers.set("x-frame-options", "DENY");
+  headers.set("x-robots-tag", "noindex, nofollow");
+  return new Response(file.body, { status: file.status, headers });
+}
+
+// "path" is the part after the secret admin address.
+async function handleAdmin(request: Request, env: Env, base: string, path: string): Promise<Response> {
+  const method = request.method;
+
+  // A trailing slash keeps the page's relative links inside the admin address.
+  if (path === "") return Response.redirect(new URL(`${base}/`, request.url).href, 308);
+
+  if (path === "/api/login" && method === "POST") return login(request, env);
+  if (path === "/api/logout" && method === "POST") return logout(request);
+
+  if (method === "GET" && (path === "/panel.css" || path === "/login.js")) {
+    return panelFile(request, env, path.slice(1));
+  }
+
+  const signedIn = await isAdmin(request, env);
+
+  // Extensionless names, because Static Assets redirects "*.html".
+  if (path === "/" && method === "GET") return panelFile(request, env, signedIn ? "panel" : "login");
+
+  if (path.startsWith("/api/")) {
+    if (!signedIn) return json({ ok: false, error: "Please sign in again." }, 401);
+    return handleAdminApi(request, env, path);
+  }
+
+  if (path === "/panel.js" && method === "GET" && signedIn) return panelFile(request, env, "panel.js");
+
+  return notFound();
 }
 
 export default {
@@ -388,34 +445,14 @@ export default {
         return await sendVisitorMessage(request, env);
       }
 
-      if (path === "/admin-api/login" && request.method === "POST") {
-        return await login(request, env);
+      const base = adminBase(env);
+      if (base && (path === base || path.startsWith(`${base}/`))) {
+        return await handleAdmin(request, env, base, path.slice(base.length));
       }
 
-      if (path === "/admin-api/logout" && request.method === "POST") {
-        return logout(request);
-      }
+      if (PUBLIC_FILES.has(path)) return env.ASSETS.fetch(request);
 
-      if (path.startsWith("/admin-api/")) {
-        if (!(await isAdmin(request, env))) {
-          return json({ ok: false, error: "Please sign in again." }, 401);
-        }
-        return await handleAdminApi(request, env, path);
-      }
-
-      if (path === "/admin" || path === "/admin/" || path === "/admin.html") {
-        // Ask for extensionless paths: "*.html" makes Static Assets redirect,
-        // which would loop for "/admin".
-        const name = (await isAdmin(request, env)) ? "/admin" : "/login";
-        const page = await env.ASSETS.fetch(new Request(new URL(name, request.url), request));
-        const headers = new Headers(page.headers);
-        headers.set("cache-control", "no-store");
-        headers.set("x-content-type-options", "nosniff");
-        headers.set("x-frame-options", "DENY");
-        return new Response(page.body, { status: page.status, headers });
-      }
-
-      return env.ASSETS.fetch(request);
+      return notFound();
     } catch {
       return json({ ok: false, error: "The server could not complete that request." }, 500);
     }

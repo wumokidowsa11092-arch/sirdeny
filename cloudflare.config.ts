@@ -9,7 +9,7 @@ export default defineConfig({
     workersDev: true,
     assets: {
       notFoundHandling: "404-page",
-      runWorkerFirst: ["/api/*", "/admin*"]
+      runWorkerFirst: true
     },
     observability: {
       enabled: true,
@@ -22,7 +22,8 @@ export default defineConfig({
       DB: bindings.d1({ id: "4019e6a3-c66c-49a2-9139-f741b520d188", name: "doplk-chat" }),
       TURNSTILE_SITE_KEY: bindings.secret(),
       TURNSTILE_SECRET: bindings.secret(),
-      ADMIN_PASSWORD: bindings.secret()
+      ADMIN_PASSWORD: bindings.secret(),
+      ADMIN_PATH: bindings.secret()
     }
   }
 });
